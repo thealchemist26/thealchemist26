@@ -22,7 +22,7 @@
 **Other tools**
 
 - [Bayesian-Opt-Expert](https://github.com/thealchemist26/Bayesian-Opt-Expert): Suggests the next experiment to run
-- [FPrintMatch](https://github.com/thealchemist26/FPrintMatch---A-Fingerprint-Matching-Software): Compares fingerprint images, for teaching and research
+
 
 
 
