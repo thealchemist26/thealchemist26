@@ -1,9 +1,12 @@
-"""Draws the graphics on the profile page. Run: python make_graphics.py
+"""Draws the graphics on the profile page. Run: python make_graphics.py file.imzML
 
-The fingermark images and the spectrum are simulated. They come from the same
-formulas as the MSIView sample data and the MSMatchView example.
-Needs numpy, fonttools and the Inter font (text is saved as outlines).
+The banner and the MSIView graphic show a real fingermark, measured by MALDI at
+25 um per pixel. The measurement is not in this repository. Without a file, only
+the other graphics are drawn. The MSMatchView spectrum is simulated, from that
+software's example. Needs numpy, fonttools, pyimzml and the Inter font (text is
+saved as outlines).
 """
+import sys
 from pathlib import Path
 import numpy as np
 from fontTools.ttLib import TTFont
@@ -49,16 +52,32 @@ def ramp(stops, n=20):
     return ["#%02x%02x%02x" % tuple(int(round(np.interp(v, range(len(stops)), rgb[:, j]))) for j in range(3)) for v in t]
 
 
-def fingermark(size, seed=7):
-    """Ridge and contaminant images, as in MSIView's examples/make_sample_data.py."""
-    rng = np.random.default_rng(seed)
-    y, x = np.mgrid[0:size, 0:size].astype(float) * 70 / size
-    dx, dy = x - 33, (y - 44) / 1.35
-    d = np.hypot(dx, dy) + 2 * np.sin(np.arctan2(dy, dx) * 2 + .6) + 1.2 * np.sin(x / 11)
-    r = np.clip(.5 + .9 * np.sin(d * 2 * np.pi / 8.5), 0, 1)
-    r *= 1 / (1 + np.exp((np.hypot((x - 34) / 30, (y - 35) / 34) - 1) * 14))
-    spot = np.exp(-((x - 47) ** 2 + (y - 22) ** 2) / 128) * (.15 + .85 * r)
-    return lambda im: np.clip(im * rng.gamma(9, 1 / 9, im.shape) / 1.35, 0, 1), r, spot
+RIDGES, RIDGES_2, OTHER_ION = 283.261, 311.2925, 265.9599
+
+
+def measure(path, crop=72, skip=1):
+    """Ion images (0 to 1, brightest 1% clipped) and the average spectrum as sticks.
+
+    The images are cropped to a square that leaves out the bright first column
+    and the unmeasured pixels on the right.
+    """
+    from pyimzml.ImzMLParser import ImzMLParser
+    data = ImzMLParser(str(path))
+    ions = (RIDGES, RIDGES_2, OTHER_ION)
+    images = np.zeros((len(ions), crop, crop))
+    bins = np.zeros(9000)  # 0.1 Da bins
+    for i, (x, y, *_) in enumerate(data.coordinates):
+        mz, inten = data.getspectrum(i)
+        np.add.at(bins, np.minimum((mz * 10).astype(int), 8999), inten)
+        if skip < x <= skip + crop and y <= crop:
+            for k, ion in enumerate(ions):
+                images[k, y - 1, x - 1 - skip] = inten[abs(mz - ion) < .02].sum()
+    images = [np.clip(im / np.percentile(im, 99), 0, 1) for im in images]
+    peaks = []
+    for start in range(1500, 8900, 100):  # The tallest bin in every 10 Da.
+        k = start + int(bins[start:start + 100].argmax())
+        peaks.append((k / 10 + .05, bins[k]))
+    return images, peaks, [(m, bins[int(m * 10)]) for m in (RIDGES, RIDGES_2)]
 
 
 def pixels(img, x, y, side, stops):
@@ -118,16 +137,18 @@ def sticks(peaks, x0, x1, base, height, colour, w, lo=55, hi=600, delay=.004):
     return out
 
 
-def banner():
-    w, h, side, n = 1200, 400, 320, 64
-    noisy, r, _ = fingermark(n)
+def banner(image, peaks, ridge_peaks):
+    w, h, side, n = 1200, 400, 320, len(image)
     ix, iy = w - side - 44, 40
     b = panel(w, h)
     b += text(56, 118, "Mass spectrometry", 64, INK, "Bold") + text(56, 190, "software", 64, INK, "Bold")
     b += text(56, 240, "Free, open-source tools for spectra and images", 28, SOFT)
     b += f'<rect x="56" y="359" width="700" height="2" fill="{LINE}"/>'
-    b += sticks(OTHER, 56, 756, 359, 86, "#5b7bb0", 4) + sticks([i[1:] for i in IONS], 56, 756, 359, 86, GOLD, 4)
-    b += pixels(noisy(r), ix, iy, side, VIRIDIS)
+    # Average spectrum of the same measurement. Square roots keep small peaks visible.
+    top = max(i for _, i in peaks)
+    for group, colour in ((peaks, "#5b7bb0"), (ridge_peaks, GOLD)):
+        b += sticks([(m, (i / top) ** .5 * 58312) for m, i in group], 56, 756, 359, 86, colour, 4, 140, 900, .003)
+    b += pixels(image, ix, iy, side, VIRIDIS)
     # The image appears row by row, as an instrument scans it.
     b += (f'<rect class="cover" x="{ix - 1}" y="{iy - 1}" width="{side + 2}" height="{side + 2}" fill="{BG}"/>'
           f'<rect class="beam" x="{ix}" y="{iy}" width="{side}" height="5" fill="#fff"/>')
@@ -138,18 +159,17 @@ def banner():
     svg("banner.svg", w, h, "Mass spectrometry software: free, open-source tools for spectra and images", b, css)
 
 
-def msiview():
+def msiview(images):
     w, h = 1200, 400
-    noisy, r, spot = fingermark(48)
     b = panel(w, h) + text(48, 104, "MSIView", 68, INK, "Bold")
     b += text(48, 162, "See where each ion is", 30, SOFT) + text(48, 202, "in your sample", 30, SOFT)
     b += f'<rect x="48" y="238" width="88" height="6" rx="3" fill="{TEAL}"/>'
     side, y = 214, 52
     xs = [462, 698, 934]
     # The two ions with the same pattern are bracketed as a match.
-    for x, im, cmap, lab in zip(xs, (r, r * .8, spot * 1.25), (VIRIDIS, VIRIDIS, MAGMA),
-                                ("m/z 283.26", "m/z 311.30", "m/z 205.12")):
-        b += pixels(noisy(im), x, y, side, cmap) + text(x + side / 2, y + side + 34, lab, 24, INK, "Medium", "middle")
+    for x, im, cmap, lab in zip(xs, images, (VIRIDIS, VIRIDIS, MAGMA),
+                                ("m/z 283.26", "m/z 311.29", "m/z 265.96")):
+        b += pixels(im, x, y, side, cmap) + text(x + side / 2, y + side + 34, lab, 24, INK, "Medium", "middle")
     a, c, yy = xs[0] + side / 2, xs[1] + side / 2, y + side + 50
     b += f'<path d="M{a} {yy}v14H{c}v-14" fill="none" stroke="{TEAL}" stroke-width="3" stroke-linejoin="round"/>'
     b += text((a + c) / 2, yy + 42, "same pattern", 24, TEAL, "SemiBold", "middle")
@@ -194,8 +214,10 @@ def button(name, label, fill):
 
 
 if __name__ == "__main__":
-    banner()
-    msiview()
+    if len(sys.argv) > 1:
+        ion_images, spectrum, ridge = measure(sys.argv[1])
+        banner(ion_images[0], spectrum, ridge)
+        msiview(ion_images)
     msmatchview()
     button("download-msiview.svg", "Download MSIView for Windows", TEAL)
     button("download-msmatchview.svg", "Download MSMatchView for Windows", GOLD)

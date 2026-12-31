@@ -1,10 +1,10 @@
-<p><img src="assets/banner.svg" width="100%" alt="Mass spectrometry software: free, open-source tools for spectra and images. A simulated fingermark image and mass spectrum."></p>
+<p><img src="assets/banner.svg" width="100%" alt="Mass spectrometry software: free, open-source tools for spectra and images. A MALDI image of a fingermark and its mass spectrum."></p>
 
 Hi, I'm [@thealchemist26](https://github.com/thealchemist26) (he/him) 👋 I work on mass spectral data processing and analysis, and I build the tools below in Python. **I'd like to collaborate** on projects in this area.
 
 ## Main projects
 
-<a href="https://github.com/thealchemist26/MSIView-MassSpecImaging-Software"><img src="assets/msiview.svg" width="100%" alt="MSIView: see where each ion is in your sample. Three simulated ion images of a fingermark, two of them with the same ridge pattern."></a>
+<a href="https://github.com/thealchemist26/MSIView-MassSpecImaging-Software"><img src="assets/msiview.svg" width="100%" alt="MSIView: see where each ion is in your sample. Three ion images of a real fingermark, two of them with the same ridge pattern."></a>
 
 **[MSIView](https://github.com/thealchemist26/MSIView-MassSpecImaging-Software)** is a viewer for mass spectrometry imaging, made for MALDI and DESI images in imzML format. It shows the image of any m/z, ranks peaks by how clear a pattern they have, and finds other ions with the same pattern.
 
@@ -32,7 +32,7 @@ Hi, I'm [@thealchemist26](https://github.com/thealchemist26) (he/him) 👋 I wor
 
 <br>
 
-Both are in beta and also run on Mac and Linux with Python. The banner and project pictures use simulated data.
+Both are in beta and also run on Mac and Linux with Python. The images of the fingermark are real MALDI data, at 25 µm per pixel. The MSMatchView spectrum is simulated.
 
 ## More tools
 
